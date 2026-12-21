@@ -131,3 +131,13 @@ jobs:
           notes="FFmpeg $VERSION, minimal static LGPL build (JPEG/PNG in, JPEG out; protocols file and pipe).
           The upstream source tarball and its signature are attached: the signature was verified against the pinned FFmpeg release signing key (FCF986EA15E6E293A5644F10B4322F04D67658D8) before the build. They are the corresponding source for the LGPL. build-scripts.tar.gz holds the build and test scripts. Checksums: SHA256SUMS."
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ffmpeg-babyzzz $TAG" --notes "$notes" ./*.deb ffmpeg-*.tar.xz ffmpeg-*.tar.xz.asc build-scripts.tar.gz SHA256SUMS
+      # Publish right away instead of waiting for baby-zzz/apt's 6-hourly pull. The token (fine-grained, Contents
+      # read/write on baby-zzz/apt only, expires 2027-12-21; copy in OpenBao owner/github/apt-dispatch-token) is the
+      # only secret in this repository and only this step reads it.
+      - name: Tell baby-zzz/apt to publish
+        env:
+          GH_TOKEN: ${{ secrets.APT_DISPATCH_TOKEN }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh api repos/baby-zzz/apt/dispatches -f event_type=package-released -f "client_payload[source]=$GITHUB_REPOSITORY" -f "client_payload[tag]=$TAG"
