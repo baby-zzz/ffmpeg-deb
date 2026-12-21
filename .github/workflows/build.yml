@@ -1,0 +1,133 @@
+name: build
+
+on:
+  schedule:
+    - cron: '17 1 * * *'   # daily; builds only when upstream has a release we have not built
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Upstream FFmpeg version to build (empty = newest release in config.env series)'
+        required: false
+        default: ''
+      revision:
+        description: 'Packaging revision N in <upstream>-1babyzzzN (raise it to rebuild a version already released)'
+        required: false
+        default: '1'
+
+permissions: {}
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      revision: ${{ steps.v.outputs.revision }}
+      build: ${{ steps.v.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IN_VERSION: ${{ inputs.version }}
+          IN_REVISION: ${{ inputs.revision }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="${IN_VERSION:-$(scripts/latest.sh)}"
+          revision="${IN_REVISION:-1}"
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "bad version '$version'" >&2; exit 1; }
+          [[ "$revision" =~ ^[0-9]+$ ]] || { echo "bad revision '$revision'" >&2; exit 1; }
+          tag="v${version}-1babyzzz${revision}"
+          if gh api "repos/$REPO/releases/tags/$tag" >/dev/null 2>&1; then
+            build=false; echo "Release $tag exists: nothing to build."
+          else
+            build=true; echo "Will build $tag."
+          fi
+          { echo "version=$version"; echo "revision=$revision"; echo "tag=$tag"; echo "build=$build"; } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential nasm pkg-config zlib1g-dev xz-utils gnupg curl python3
+      - name: Verify the source signature and build
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          REVISION: ${{ needs.check.outputs.revision }}
+        run: scripts/build.sh "$VERSION" "$REVISION" "$RUNNER_TEMP/work"
+      - name: Test the build
+        run: |
+          scripts/test.sh "$RUNNER_TEMP/work/build/ffmpeg" "$RUNNER_TEMP/work/build/ffprobe"
+      - name: Test the installed package
+        run: |
+          sudo apt-get remove -y -qq ffmpeg 2>/dev/null || true
+          sudo dpkg -i "$RUNNER_TEMP"/work/out/*.deb
+          dpkg -s ffmpeg-babyzzz | grep -E '^(Package|Version|Architecture|Provides|Conflicts|Replaces):'
+          scripts/test.sh /usr/bin/ffmpeg /usr/bin/ffprobe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deb-${{ matrix.arch }}
+          path: ${{ runner.temp }}/work/out/*.deb
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.arch == 'amd64'
+        with:
+          name: source
+          path: |
+            ${{ runner.temp }}/work/src/ffmpeg-*.tar.xz
+            ${{ runner.temp }}/work/src/ffmpeg-*.tar.xz.asc
+          if-no-files-found: error
+
+  release:
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd dist
+          tar -czf build-scripts.tar.gz -C .. scripts config.env keys
+          sha256sum ./*.deb ./ffmpeg-*.tar.xz ./ffmpeg-*.tar.xz.asc build-scripts.tar.gz | sed 's# \./# #' > SHA256SUMS
+          cat SHA256SUMS
+          notes="FFmpeg $VERSION, minimal static LGPL build (JPEG/PNG in, JPEG out; protocols file and pipe).
+          The upstream source tarball and its signature are attached: the signature was verified against the pinned FFmpeg release signing key (FCF986EA15E6E293A5644F10B4322F04D67658D8) before the build. They are the corresponding source for the LGPL. build-scripts.tar.gz holds the build and test scripts. Checksums: SHA256SUMS."
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ffmpeg-babyzzz $TAG" --notes "$notes" ./*.deb ffmpeg-*.tar.xz ffmpeg-*.tar.xz.asc build-scripts.tar.gz SHA256SUMS
