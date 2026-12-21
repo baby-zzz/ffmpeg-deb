@@ -2,7 +2,7 @@ name: build
 
 on:
   schedule:
-    - cron: '17 1 * * *'   # daily; builds only when upstream has a release we have not built
+    - cron: '17 * * * *'   # daily; builds only when upstream has a release we have not built
   workflow_dispatch:
     inputs:
       version:
