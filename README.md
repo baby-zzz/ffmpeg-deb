@@ -1,6 +1,6 @@
 # ffmpeg-deb
 
-Minimal, static, **LGPL** FFmpeg as a Debian package `ffmpeg-babyzzz` (amd64, arm64) for Baby Zzz's API, published through the signed APT repository https://baby-zzz.github.io/apt/ (repo https://github.com/baby-zzz/apt).
+Minimal, static, **LGPL** FFmpeg as a Debian package `ffmpeg-babyzzz` (amd64, arm64) for Baby Zzz's API, published through the signed APT repository https://apt.babyzzz.app/ (repo https://github.com/baby-zzz/apt).
 
 The API only runs `ffmpeg -y -i <in.jpg|in.png> -vf "scale='min(400,iw):-1'" -pix_fmt yuvj420p out.jpg`, so the build contains only what that needs: decoders `mjpeg` and `png`, encoder `mjpeg`, demuxers `image2`, `jpeg_pipe`, `png_pipe`, muxer `image2`, protocols `file` and `pipe`, filters `scale`, `format`, `null` (plus `testsrc` and the `lavfi` input device for the tests), zlib. No network, no other libraries, no `--enable-gpl`. See `scripts/build.sh`.
 
