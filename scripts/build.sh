@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # build.sh <version> <revision> <workdir>: builds a minimal static LGPL ffmpeg/ffprobe and packages
-# ffmpeg-babyzzz_<version>-1babyzzz<revision>_<arch>.deb into <workdir>/out. Run on the target architecture
+# ffmpeg-babyzzz_<version>-<revision>_<arch>.deb into <workdir>/out. Run on the target architecture
 # (needs build-essential, nasm on x86, zlib1g-dev, pkg-config, xz-utils, gnupg, curl).
 set -euo pipefail
 v="$1"; rev="$2"; work="$3"
@@ -21,10 +21,9 @@ cd build
   --enable-demuxer=image2,jpeg_pipe,png_pipe --enable-muxer=image2 \
   --enable-protocol=file,pipe \
   --enable-filter=buffer,buffersink,scale,format,null,testsrc --enable-indev=lavfi \
-  --extra-ldflags="-static" --pkg-config-flags="--static" \
-  --extra-version="babyzzz" > "$work/configure.log" 2>&1 || { tail -50 "$work/configure.log"; exit 1; }
+  --extra-ldflags="-static" --pkg-config-flags="--static" > "$work/configure.log" 2>&1 || { tail -50 "$work/configure.log"; exit 1; }
 make -j"$(nproc)"
-pkg="ffmpeg-babyzzz"; ver="$v-1babyzzz$rev"
+pkg="ffmpeg-babyzzz"; ver="$v-$rev"
 d="$work/pkgroot"; rm -rf "$d"; mkdir -p "$d/DEBIAN" "$d/usr/bin" "$d/usr/share/doc/$pkg"
 install -m 0755 -s ffmpeg ffprobe "$d/usr/bin/"
 cp COPYING.LGPLv2.1 COPYING.LGPLv3 "$d/usr/share/doc/$pkg/" 2>/dev/null || true

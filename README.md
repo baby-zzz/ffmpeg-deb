@@ -4,7 +4,7 @@ Minimal, static, **LGPL** FFmpeg as a Debian package `ffmpeg-babyzzz` (amd64, ar
 
 The API only runs `ffmpeg -y -i <in.jpg|in.png> -vf "scale='min(400,iw):-1'" -pix_fmt yuvj420p out.jpg`, so the build contains only what that needs: decoders `mjpeg` and `png`, encoder `mjpeg`, demuxers `image2`, `jpeg_pipe`, `png_pipe`, muxer `image2`, protocols `file` and `pipe`, filters `scale`, `format`, `null` (plus `testsrc` and the `lavfi` input device for the tests), zlib. No network, no other libraries, no `--enable-gpl`. See `scripts/build.sh`.
 
-- Package: `ffmpeg-babyzzz`, `/usr/bin/ffmpeg`, `/usr/bin/ffprobe`; `Provides`, `Conflicts` and `Replaces: ffmpeg`. Version `<upstream>-1babyzzz<N>`.
+- Package: `ffmpeg-babyzzz`, `/usr/bin/ffmpeg`, `/usr/bin/ffprobe`; `Provides`, `Conflicts` and `Replaces: ffmpeg`. Version `<upstream>-<N>`.
 - Workflow `build` (daily 01:17 UTC, or by hand): finds the newest FFmpeg **release** on https://ffmpeg.org/releases/ (never git master; `FFMPEG_SERIES` in `config.env` can pin a release branch), builds only when there is no release yet for it, verifies the tarball's PGP signature against the **pinned** FFmpeg release signing key, builds on native runners (`ubuntu-24.04`, `ubuntu-24.04-arm`), runs the tests (the API's command on a JPEG and a PNG, protocols, static link), and creates a GitHub release with both `.deb`, `SHA256SUMS`, the verified source tarball and `.asc` (corresponding source) and the build scripts.
 - The APT repository's `publish` workflow collects the releases (it checks every asset against `SHA256SUMS`); this repository holds no secrets and no signing key.
 
